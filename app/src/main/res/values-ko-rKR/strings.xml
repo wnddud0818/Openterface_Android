@@ -645,4 +645,32 @@
     <string name="send_target_not_connected">대상 PC가 키보드를 인식하지 못했습니다. 대상 PC 쪽 USB 연결을 확인하세요.</string>
     <string name="send_caps_lock_on">대상 PC의 Caps Lock이 켜져 있습니다. 끈 뒤 다시 보내세요.</string>
     <string name="send_failed">장치와 통신하지 못했습니다. 일부는 이미 입력되었을 수 있습니다.</string>
+
+    <!-- Receiving by QR code -->
+    <string name="qr_receive_title">QR로 받기</string>
+    <string name="qr_receive_menu_item">QR 받기</string>
+    <string name="qr_reset">초기화</string>
+    <string name="qr_save">저장</string>
+    <string name="qr_share">공유</string>
+    <string name="qr_text">텍스트</string>
+    <string name="qr_copied">복사했습니다</string>
+    <string name="qr_too_large_to_copy">클립보드에 넣기에는 너무 큽니다. 파일로 저장하세요.</string>
+    <string name="qr_saved">저장했습니다</string>
+    <string name="qr_save_failed">파일을 저장하지 못했습니다</string>
+    <string name="qr_share_failed">파일을 공유하지 못했습니다</string>
+    <string name="qr_note_waiting">대상 PC에서 qr-send.html을 열고 전송을 시작하세요. 화면의 QR을 자동으로 읽습니다.</string>
+    <string name="qr_note_receiving">%1$d%% 받는 중</string>
+    <string name="qr_note_missing">남은 프레임: %1$s</string>
+    <string name="qr_note_complete">다 받았습니다. 다음 전송은 자동으로 이어서 받습니다.</string>
+    <string name="qr_note_damaged">내용을 복원하지 못했습니다(%1$s). 다시 보내세요.</string>
+    <string name="qr_status_no_video">영상 신호 없음</string>
+    <string name="qr_status_video">%1$d×%2$d</string>
+    <string name="qr_item_details">%1$s · %2$.1f초</string>
+    <string name="qr_size_mismatch">원본과 크기가 다릅니다</string>
+    <string name="qr_decoder_missing">이 기기에서는 QR을 읽을 수 없습니다</string>
+    <string name="qr_type_sender">대상 PC에 송신 페이지 입력하기</string>
+    <string name="qr_type_sender_start">입력 시작</string>
+    <string name="qr_type_sender_explanation">대상 PC에서 빈 메모장을 열고, 영문(A) 상태로 창을 클릭해 두세요. 작은 웹 페이지(약 4,800자)를 입력합니다.\n\n입력이 끝나면 qr-send.html로 저장한 뒤 Chrome이나 Edge로 여세요.</string>
+    <string name="qr_type_sender_progress">입력 중… %1$d%% (누르면 중지)</string>
+    <string name="qr_type_sender_done">입력했습니다. qr-send.html로 저장한 뒤 브라우저로 여세요.</string>
 </resources>

@@ -734,4 +734,32 @@
     <string name="send_target_not_connected">The target computer has not detected the keyboard. Check the USB connection to the target.</string>
     <string name="send_caps_lock_on">Caps Lock is on at the target computer. Turn it off and send again.</string>
     <string name="send_failed">Connection to the device failed. Part of the text may have been typed.</string>
+
+    <!-- Receiving by QR code -->
+    <string name="qr_receive_title">Receive by QR code</string>
+    <string name="qr_receive_menu_item">QR receive</string>
+    <string name="qr_reset">Reset</string>
+    <string name="qr_save">Save</string>
+    <string name="qr_share">Share</string>
+    <string name="qr_text">Text</string>
+    <string name="qr_copied">Copied</string>
+    <string name="qr_too_large_to_copy">Too large for the clipboard. Save it as a file instead.</string>
+    <string name="qr_saved">Saved</string>
+    <string name="qr_save_failed">Could not save the file</string>
+    <string name="qr_share_failed">Could not share the file</string>
+    <string name="qr_note_waiting">Open qr-send.html on the target and start sending. The code is read from the captured video.</string>
+    <string name="qr_note_receiving">%1$d%% received</string>
+    <string name="qr_note_missing">Still missing: %1$s</string>
+    <string name="qr_note_complete">Complete. The next transfer starts automatically.</string>
+    <string name="qr_note_damaged">The content could not be restored (%1$s). Send it again.</string>
+    <string name="qr_status_no_video">No video signal</string>
+    <string name="qr_status_video">%1$d×%2$d</string>
+    <string name="qr_item_details">%1$s · %2$.1f s</string>
+    <string name="qr_size_mismatch">The size differs from the original</string>
+    <string name="qr_decoder_missing">QR codes cannot be read on this device</string>
+    <string name="qr_type_sender">Type the sender page on the target</string>
+    <string name="qr_type_sender_start">Start typing</string>
+    <string name="qr_type_sender_explanation">Open an empty Notepad window on the target in English input mode and click into it. The app types a small web page (about 4,800 characters).\n\nThen save it as qr-send.html and open it with Chrome or Edge.</string>
+    <string name="qr_type_sender_progress">Typing… %1$d%% (tap to stop)</string>
+    <string name="qr_type_sender_done">Typed. Save it as qr-send.html and open it in a browser.</string>
 </resources>

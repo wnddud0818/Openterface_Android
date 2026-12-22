@@ -73,7 +73,17 @@ public final class TextKeyReports {
     public static List<KeyReport> compile(String text, Map<Object, String> keyMap,
                                           boolean overlapKeys, boolean switchPerRun) {
         TextKeyReports compiler = new TextKeyReports(keyMap, overlapKeys, switchPerRun);
-        compiler.add(normalize(text));
+        compiler.addWithTags(normalize(text));
+        compiler.finish();
+        return compiler.reports;
+    }
+
+    /** Like {@link #compile}, but {@code <ENTER>} and the like are typed as they are. */
+    public static List<KeyReport> compileLiteral(String text, Map<Object, String> keyMap,
+                                                 boolean overlapKeys, boolean switchPerRun) {
+        TextKeyReports compiler = new TextKeyReports(keyMap, overlapKeys, switchPerRun);
+        compiler.addCharacters(normalize(text), 0);
+        compiler.finish();
         return compiler.reports;
     }
 
@@ -125,16 +135,16 @@ public final class TextKeyReports {
         return c >= HANGUL_FIRST && c <= HANGUL_LAST;
     }
 
-    private void add(String text) {
+    private void addWithTags(String text) {
         int modifiers = 0;
         Matcher matcher = TOKENS.matcher(text);
         while (matcher.find()) {
             String token = matcher.group();
-            if (token.length() > 1 && token.startsWith("</")) {
-                modifiers = 0;
-                continue;
-            }
             switch (token) {
+                case "</CTRL>":
+                case "</SHIFT>":
+                case "</ALT>":
+                case "</WIN>": modifiers = 0; continue;
                 case "<CTRL>": modifiers |= CTRL; continue;
                 case "<SHIFT>": modifiers |= SHIFT; continue;
                 case "<ALT>": modifiers |= ALT; continue;
@@ -150,8 +160,15 @@ public final class TextKeyReports {
                 key(modifiers, special);
                 continue;
             }
-            for (int i = 0; i < token.length(); i++) character(token.charAt(i), modifiers);
+            addCharacters(token, modifiers);
         }
+    }
+
+    private void addCharacters(String text, int modifiers) {
+        for (int i = 0; i < text.length(); i++) character(text.charAt(i), modifiers);
+    }
+
+    private void finish() {
         english();
         release();
     }

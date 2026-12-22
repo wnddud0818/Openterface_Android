@@ -269,6 +269,8 @@ public class DrawerLayoutDeal {
                 activity.showVncServerDialog();
             } else if (id == R.id.action_webrtc_server) {
                 activity.showWebRtcDialog();
+            } else if (id == R.id.action_qr_receive) {
+                activity.showQrReceivePanel();
             }
         };
 
@@ -287,6 +289,7 @@ public class DrawerLayoutDeal {
 
         action_vnc_server.setOnClickListener(buttonClickListener);
         action_webrtc_server.setOnClickListener(buttonClickListener);
+        activity.findViewById(R.id.action_qr_receive).setOnClickListener(buttonClickListener);
     }
 
     /**

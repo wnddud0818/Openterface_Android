@@ -62,4 +62,8 @@
     <!-- Settings button colors -->
     <color name="button_background">#FFFFFFFF</color>
     <color name="button_border">#FFBDBDBD</color>
+
+    <!-- QR transfer progress -->
+    <color name="qr_cell_empty">#FFD2D9DF</color>
+    <color name="qr_cell_received">#FF0E7A66</color>
 </resources>

@@ -6,6 +6,7 @@ package com.openterface.AOS.utils;
 
 import android.util.Log;
 
+import com.openterface.AOS.R;
 import com.openterface.AOS.serial.Ch9329Link;
 import com.openterface.AOS.serial.KeyReport;
 import com.openterface.AOS.serial.KeyReportTransmitter;
@@ -22,16 +23,23 @@ public final class TextHidSender {
     private static final String TAG = "OP-KB";
 
     public enum Result {
-        COMPLETED,
-        CANCELLED,
+        COMPLETED(R.string.text_sent),
+        CANCELLED(R.string.send_cancelled),
         /** Another transfer is using the serial port. */
-        BUSY,
+        BUSY(R.string.send_busy),
         /** The chip answers, but the target computer has not detected the keyboard. */
-        TARGET_NOT_CONNECTED,
+        TARGET_NOT_CONNECTED(R.string.send_target_not_connected),
         /** Letters would arrive in the wrong case. */
-        CAPS_LOCK_ON,
+        CAPS_LOCK_ON(R.string.send_caps_lock_on),
         /** The connection broke; part of the text may have arrived. */
-        FAILED,
+        FAILED(R.string.send_failed);
+
+        /** String resource that tells the user what happened. */
+        public final int message;
+
+        Result(int message) {
+            this.message = message;
+        }
     }
 
     /** Invoked from the send thread after each typed character. */
@@ -52,19 +60,30 @@ public final class TextHidSender {
      */
     public static Result send(String text, boolean fast, AtomicBoolean cancel, SendProgressListener progress)
             throws InterruptedException {
+        return send(text, true, fast, cancel, progress);
+    }
+
+    /** Like {@link #send}, but tags such as {@code <ENTER>} are typed as they are. */
+    public static Result sendLiteral(String text, boolean fast, AtomicBoolean cancel, SendProgressListener progress)
+            throws InterruptedException {
+        return send(text, false, fast, cancel, progress);
+    }
+
+    private static Result send(String text, boolean tags, boolean fast, AtomicBoolean cancel,
+                               SendProgressListener progress) throws InterruptedException {
         if (text == null || text.isEmpty()) return Result.COMPLETED;
         UsbDeviceManager manager = KeyBoardManager.getUsbDeviceManager();
         if (manager == null) return Result.FAILED;
         if (manager.isSessionOpen()) return Result.BUSY;
         try (Ch9329Link link = new Ch9329Link(manager.openSession("text"))) {
-            return send(link, text, KeyBoardManager.getCurrentKeyCodeMap(), fast, cancel, progress);
+            return send(link, text, KeyBoardManager.getCurrentKeyCodeMap(), tags, fast, cancel, progress);
         } catch (IOException e) {
             Log.e(TAG, "Text transfer failed: " + e.getMessage(), e);
             return Result.FAILED;
         }
     }
 
-    static Result send(Ch9329Link link, String text, Map<Object, String> keyMap, boolean fast,
+    static Result send(Ch9329Link link, String text, Map<Object, String> keyMap, boolean tags, boolean fast,
                        AtomicBoolean cancel, SendProgressListener progress)
             throws IOException, InterruptedException {
         Ch9329Link.Info info = link.probe();
@@ -73,7 +92,8 @@ public final class TextHidSender {
 
         // Overlapping keys are only safe when the chip confirms each report.
         boolean confirmed = fast && link.hasReplies();
-        List<KeyReport> reports = TextKeyReports.compile(text, keyMap, confirmed, fast);
+        List<KeyReport> reports = tags ? TextKeyReports.compile(text, keyMap, confirmed, fast)
+                : TextKeyReports.compileLiteral(text, keyMap, confirmed, fast);
         int total = TextKeyReports.countCharacters(reports);
         Log.i(TAG, "Sending " + total + " characters in " + reports.size() + " reports, replies="
                 + link.hasReplies() + " fast=" + fast);

@@ -2,7 +2,7 @@ package com.openterface.AOS.webrtc;
 
 import android.util.Log;
 
-import com.openterface.AOS.ICameraHelper;
+import com.openterface.AOS.video.VideoFrameHub;
 import com.serenegiant.usb.IFrameCallback;
 import com.serenegiant.usb.UVCCamera;
 
@@ -131,7 +131,7 @@ public class WebRtcFrameCapture {
      * Start capturing frames from the camera and pushing to WebRTC server.
      * Must be called after the camera is opened.
      */
-    public void start(ICameraHelper cameraHelper, WebRtcServerService webRtcService, int width, int height, int rotation) {
+    public void start(VideoFrameHub frames, WebRtcServerService webRtcService, int width, int height, int rotation) {
         this.webRtcService = webRtcService;
         this.width = width;
         this.height = height;
@@ -143,16 +143,14 @@ public class WebRtcFrameCapture {
         // Start WebRTC video capturer
         webRtcService.startVideoCapture(width, height, targetFps, rotation);
 
-        cameraHelper.setFrameCallback(frameCallback, UVCCamera.PIXEL_FORMAT_NV12);
+        frames.setServer(frameCallback, UVCCamera.PIXEL_FORMAT_NV12);
     }
 
     /**
      * Stop frame capture.
      */
-    public void stop(ICameraHelper cameraHelper) {
-        if (cameraHelper != null) {
-            cameraHelper.setFrameCallback(null, 0);
-        }
+    public void stop(VideoFrameHub frames) {
+        frames.setServer(null, 0);
         reuseBuffer = null;
         Log.i(TAG, "WebRTC frame capture stopped");
     }

@@ -4,7 +4,7 @@ import android.util.Log;
 
 import com.serenegiant.usb.IFrameCallback;
 import com.serenegiant.usb.UVCCamera;
-import com.openterface.AOS.ICameraHelper;
+import com.openterface.AOS.video.VideoFrameHub;
 
 import java.nio.ByteBuffer;
 
@@ -69,23 +69,21 @@ public class VncFrameCapture {
      * Start capturing frames from the camera and pushing to VNC server.
      * Must be called after the camera is opened.
      */
-    public void start(ICameraHelper cameraHelper, VncServerService vncService, int width, int height) {
+    public void start(VideoFrameHub frames, VncServerService vncService, int width, int height) {
         this.vncService = vncService;
         this.width = width;
         this.height = height;
 
         Log.i(TAG, "Starting frame capture: " + width + "x" + height + " @ " + targetFps + " fps");
 
-        cameraHelper.setFrameCallback(frameCallback, UVCCamera.PIXEL_FORMAT_RGBX);
+        frames.setServer(frameCallback, UVCCamera.PIXEL_FORMAT_RGBX);
     }
 
     /**
      * Stop frame capture.
      */
-    public void stop(ICameraHelper cameraHelper) {
-        if (cameraHelper != null) {
-            cameraHelper.setFrameCallback(null, 0);
-        }
+    public void stop(VideoFrameHub frames) {
+        frames.setServer(null, 0);
         reuseBuffer = null;
         Log.i(TAG, "Frame capture stopped");
     }

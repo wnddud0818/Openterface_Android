@@ -43,4 +43,8 @@
     <color name="shortcut_btn_normal">#FF2A2A2A</color>
     <color name="shortcut_btn_pressed">#FF444444</color>
     <color name="shortcut_btn_border">#FF555555</color>
+
+    <!-- QR transfer progress -->
+    <color name="qr_cell_empty">#FF48484A</color>
+    <color name="qr_cell_received">#FF30B399</color>
 </resources>

@@ -117,6 +117,17 @@ public class TextKeyReportsTest {
     }
 
     @Test
+    public void onlyKnownTagsAreKeys() {
+        assertTyped("<DIV>x</DIV>", "<DIV>x</DIV>");
+        FakeKoreanPc pc = new FakeKoreanPc();
+        String text = "<ENTER></CTRL>";
+        for (KeyReport report : TextKeyReports.compileLiteral(text, CH9329MSKBMap.getKeyCodeMap(), true, true)) {
+            pc.report(report.modifier, report.usage);
+        }
+        assertEquals(text, pc.text());
+    }
+
+    @Test
     public void tagsBecomeKeysAndPauses() {
         List<KeyReport> reports = compile("<CTRL>a</CTRL>가<ENTER><DELAY2S><F5>", true, true);
         assertEquals(1, reports.get(0).modifier);

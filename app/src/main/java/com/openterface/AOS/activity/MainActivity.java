@@ -114,6 +114,7 @@ import com.openterface.AOS.fragment.WebRtcDialogFragment;
 import com.openterface.AOS.fragment.ShortcutManagerFragment;
 import com.openterface.AOS.fragment.ShortcutHubFloatingFragment;
 import com.openterface.AOS.fragment.LanguagePickerDialogFragment;
+import com.openterface.AOS.video.VideoFrameHub;
 import com.openterface.AOS.vnc.VncFrameCapture;
 import com.openterface.AOS.vnc.VncKeyMap;
 import com.openterface.AOS.vnc.VncServerCallback;
@@ -178,7 +179,8 @@ import android.app.AlertDialog;
 import android.content.BroadcastReceiver;
 import android.content.IntentFilter;
 
-public class MainActivity extends BaseActivity implements SettingsFloatingFragment.SettingsCallback {
+public class MainActivity extends BaseActivity implements SettingsFloatingFragment.SettingsCallback,
+        com.openterface.AOS.fragment.QrReceiveFragment.Host {
 
     private static final String TAG = "OP-UI";
     private static final boolean DEBUG = true;
@@ -260,6 +262,7 @@ public class MainActivity extends BaseActivity implements SettingsFloatingFragme
     // VNC Server
     private VncServerService vncService;
     private VncFrameCapture vncFrameCapture;
+    private final VideoFrameHub videoFrames = new VideoFrameHub();
     private VncServerConfig vncConfig;
     private boolean vncServiceBound = false;
 
@@ -1489,6 +1492,7 @@ public class MainActivity extends BaseActivity implements SettingsFloatingFragme
                 mCameraHelper.stopPreview();
                 mCameraHelper.setPreviewSize(size);
                 mCameraHelper.startPreview();
+                videoFrames.setFrameSize(size.width, size.height);
                 resizePreviewView(size);
                 // save selected preview size
                 setSavedPreviewSize(size);
@@ -2056,11 +2060,14 @@ public class MainActivity extends BaseActivity implements SettingsFloatingFragme
             updateUIControls();
 //            usbDeviceManager.init();
 
+            // Frames go to whatever was running before the camera closed (WebRTC, QR receiver)
+            videoFrames.attach(mCameraHelper);
+
             // Start VNC frame capture if VNC server is running
             // Use actual camera resolution, not screen dimensions
             Size cameraSize = mCameraHelper.getPreviewSize();
             if (vncService != null && vncService.isRunning() && cameraSize != null) {
-                vncFrameCapture.start(mCameraHelper, vncService, cameraSize.width, cameraSize.height);
+                vncFrameCapture.start(videoFrames, vncService, cameraSize.width, cameraSize.height);
             }
 
             // Auto-start VNC server if configured (camera is now ready)
@@ -2084,10 +2091,7 @@ public class MainActivity extends BaseActivity implements SettingsFloatingFragme
                 toggleVideoRecord(false);
             }
 
-            // Stop VNC frame capture
-            if (vncFrameCapture != null) {
-                vncFrameCapture.stop(mCameraHelper);
-            }
+            videoFrames.detach();
 
             if (mCameraHelper != null && mBinding.viewMainPreview.getSurfaceTexture() != null) {
                 mCameraHelper.removeSurface(mBinding.viewMainPreview.getSurfaceTexture());
@@ -2676,7 +2680,7 @@ public class MainActivity extends BaseActivity implements SettingsFloatingFragme
 
         boolean started = vncService.startServer(vncConfig.getPassword(), vncConfig.getPort(), width, height, vncConfig.getEncoding(), vncConfig.getQualityLevel(), vncConfig.getCompressLevel());
         if (started && mCameraHelper != null) {
-            vncFrameCapture.start(mCameraHelper, vncService, width, height);
+            vncFrameCapture.start(videoFrames, vncService, width, height);
         }
     }
 
@@ -2714,7 +2718,7 @@ public class MainActivity extends BaseActivity implements SettingsFloatingFragme
                 if (mCameraHelper != null) {
                     Size size = mCameraHelper.getPreviewSize();
                     if (size != null) {
-                        vncFrameCapture.start(mCameraHelper, vncService, size.width, size.height);
+                        vncFrameCapture.start(videoFrames, vncService, size.width, size.height);
                     }
                 }
             }
@@ -2722,7 +2726,7 @@ public class MainActivity extends BaseActivity implements SettingsFloatingFragme
             @Override
             public void onServerStopped() {
                 if (vncFrameCapture != null) {
-                    vncFrameCapture.stop(mCameraHelper);
+                    vncFrameCapture.stop(videoFrames);
                 }
             }
 
@@ -2920,7 +2924,7 @@ public class MainActivity extends BaseActivity implements SettingsFloatingFragme
             if (webRtcFrameCapture == null) {
                 webRtcFrameCapture = new WebRtcFrameCapture(config.getVideoFps());
             }
-            webRtcFrameCapture.start(mCameraHelper, webRtcService, width, height, rotation);
+            webRtcFrameCapture.start(videoFrames, webRtcService, width, height, rotation);
 
             if (webRtcInputRouter != null) {
                 webRtcInputRouter.setFramebufferSize(width, height);
@@ -2936,9 +2940,31 @@ public class MainActivity extends BaseActivity implements SettingsFloatingFragme
         if (webRtcService == null || !webRtcServiceBound) return;
 
         if (webRtcFrameCapture != null) {
-            webRtcFrameCapture.stop(mCameraHelper);
+            webRtcFrameCapture.stop(videoFrames);
         }
         webRtcService.stopServer();
+    }
+
+    @Override
+    public VideoFrameHub getVideoFrames() {
+        return videoFrames;
+    }
+
+    /** The settings cover the video, which has to stay visible while a transfer panel is open. */
+    private void closeSettingsPanel() {
+        androidx.fragment.app.Fragment settings =
+                getSupportFragmentManager().findFragmentByTag("settings_floating");
+        if (settings instanceof SettingsFloatingFragment) {
+            ((SettingsFloatingFragment) settings).dismissWithCallback();
+        }
+        if (currentModule == ModuleType.SETTINGS) toggleModule(ModuleType.NONE);
+    }
+
+    /** Open the panel that reads text and files from a QR code on the target's screen. */
+    public void showQrReceivePanel() {
+        if (getSupportFragmentManager().findFragmentByTag("qr_receive") != null) return;
+        closeSettingsPanel();
+        new com.openterface.AOS.fragment.QrReceiveFragment().show(getSupportFragmentManager(), "qr_receive");
     }
 
     /**
@@ -2995,7 +3021,7 @@ public class MainActivity extends BaseActivity implements SettingsFloatingFragme
                     if (webRtcFrameCapture == null) {
                         webRtcFrameCapture = new WebRtcFrameCapture(webRtcConfig.getVideoFps());
                     }
-                    webRtcFrameCapture.start(mCameraHelper, webRtcService, captureWidth, captureHeight, 0);
+                    webRtcFrameCapture.start(videoFrames, webRtcService, captureWidth, captureHeight, 0);
                     if (webRtcInputRouter != null) {
                         webRtcInputRouter.setFramebufferSize(cameraWidth, cameraHeight);
                     }
@@ -3005,7 +3031,7 @@ public class MainActivity extends BaseActivity implements SettingsFloatingFragme
             @Override
             public void onServerStopped() {
                 if (webRtcFrameCapture != null) {
-                    webRtcFrameCapture.stop(mCameraHelper);
+                    webRtcFrameCapture.stop(videoFrames);
                 }
             }
 
@@ -3941,7 +3967,7 @@ public class MainActivity extends BaseActivity implements SettingsFloatingFragme
                 hideSendProgress();
 
                 if (finalResult != com.openterface.AOS.utils.TextHidSender.Result.COMPLETED) {
-                    Toast.makeText(MainActivity.this, sendFailureMessage(finalResult), Toast.LENGTH_LONG).show();
+                    Toast.makeText(MainActivity.this, finalResult.message, Toast.LENGTH_LONG).show();
                 } else {
                     Toast.makeText(MainActivity.this, getString(R.string.text_sent), Toast.LENGTH_SHORT).show();
                     // Set undo snapshot to the sent text so user can restore it later
@@ -3957,16 +3983,6 @@ public class MainActivity extends BaseActivity implements SettingsFloatingFragme
                 }
             });
         }, "ime-send").start();
-    }
-
-    private int sendFailureMessage(com.openterface.AOS.utils.TextHidSender.Result result) {
-        switch (result) {
-            case CANCELLED: return R.string.send_cancelled;
-            case BUSY: return R.string.send_busy;
-            case TARGET_NOT_CONNECTED: return R.string.send_target_not_connected;
-            case CAPS_LOCK_ON: return R.string.send_caps_lock_on;
-            default: return R.string.send_failed;
-        }
     }
 
     private void showSendProgress() {
@@ -4703,6 +4719,12 @@ public class MainActivity extends BaseActivity implements SettingsFloatingFragme
                 showWebRtcDialog();
                 if (currentModule == ModuleType.SETTINGS) toggleModule(ModuleType.NONE);
             });
+        }
+
+        // === Transfers from and to the target ===
+        View qrReceiveLayout = view.findViewById(R.id.settings_qr_receive_layout);
+        if (qrReceiveLayout != null) {
+            qrReceiveLayout.setOnClickListener(v -> showQrReceivePanel());
         }
     }
 

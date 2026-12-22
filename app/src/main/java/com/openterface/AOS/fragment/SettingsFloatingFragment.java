@@ -101,7 +101,7 @@ public class SettingsFloatingFragment extends DialogFragment {
         }
     }
 
-    private void dismissWithCallback() {
+    public void dismissWithCallback() {
         if (onDismissListener != null) {
             onDismissListener.onSettingsDismissed();
         }
