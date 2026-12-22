@@ -117,11 +117,13 @@ public class UsbDeviceManager {
     // Every write goes through this lock; while a session is open only its owner may write.
     private final Object writeLock = new Object();
     private volatile SerialSession session;
-    private UsbRequest fe0cReadRequest; // Only present while a session listens to an FE0C device
+    private volatile UsbRequest fe0cReadRequest; // Only present while a session listens to an FE0C device
+    private Thread fe0cReader;
 
     private static final int SESSION_WRITE_TIMEOUT_MS = 1000;
     private static final int MAX_READ_FAILURES = 5;
     private static final int READ_RETRY_DELAY_MS = 50;
+    private static final int READ_STOP_TIMEOUT_MS = 200;
 
     private OnDataReadListener onDataReadListener;
     private OnConnectionStatusListener onConnectionStatusListener;
@@ -2626,9 +2628,12 @@ public class UsbDeviceManager {
             synchronized (writeLock) {
                 if (session != owner) return;
                 releaseInputs();
-                session = null;
             }
+            // The port stays taken until reading has ended, see stopFe0cReading()
             stopFe0cReading();
+            synchronized (writeLock) {
+                if (session == owner) session = null;
+            }
             Log.i(TAG, "Serial session closed: " + owner.owner);
         }
     };
@@ -2651,9 +2656,11 @@ public class UsbDeviceManager {
             active = session;
             if (active == null) return;
             releaseInputs();
-            session = null;
         }
         stopFe0cReading();
+        synchronized (writeLock) {
+            if (session == active) session = null;
+        }
         Log.w(TAG, "Serial session of " + active.owner + " ended: " + reason);
         active.fail(new IOException(reason));
     }
@@ -2680,11 +2687,12 @@ public class UsbDeviceManager {
             Log.w(TAG, "FE0C: no readable endpoint, replies unavailable");
             return;
         }
-        synchronized (writeLock) {
-            fe0cReadRequest = request;
-        }
         Thread reader = new Thread(() -> readFe0c(connection, request), "SerialReadFE0C");
         reader.setDaemon(true);
+        synchronized (writeLock) {
+            fe0cReadRequest = request;
+            fe0cReader = reader;
+        }
         reader.start();
     }
 
@@ -2707,11 +2715,22 @@ public class UsbDeviceManager {
 
     private void stopFe0cReading() {
         UsbRequest request;
+        Thread reader;
         synchronized (writeLock) {
             request = fe0cReadRequest;
+            reader = fe0cReader;
             fe0cReadRequest = null;
+            fe0cReader = null;
         }
-        if (request != null) request.cancel();
+        if (request == null) return;
+        request.cancel();
+        // requestWait() returns whichever request of the connection completes. The next session's
+        // reader must not be the one that gets this cancelled request.
+        try {
+            if (reader != Thread.currentThread()) reader.join(READ_STOP_TIMEOUT_MS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     /**

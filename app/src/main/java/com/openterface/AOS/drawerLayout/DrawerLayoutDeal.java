@@ -270,8 +270,10 @@ public class DrawerLayoutDeal {
             } else if (id == R.id.action_webrtc_server) {
                 activity.showWebRtcDialog();
             } else if (id == R.id.action_qr_receive) {
+                drawer_layout_setup.setVisibility(View.GONE); // the video has to stay visible
                 activity.showQrReceivePanel();
             } else if (id == R.id.action_hid_desk) {
+                drawer_layout_setup.setVisibility(View.GONE);
                 activity.showHidDeskPanel();
             }
         };
