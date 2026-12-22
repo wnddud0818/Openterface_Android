@@ -68,6 +68,16 @@ public class HidDeskPortTest {
     }
 
     @Test
+    public void slowReplyIsNotLost() throws Exception {
+        chip.replyDelayMs = HidDeskPort.IDLE_MS + 400;
+        port.write(Ch9329Frame.encode(Ch9329Frame.CMD_GET_INFO));
+        assertEquals((byte) 0x81, readBytes(14)[3]);
+        assertFalse(chip.released);
+        Thread.sleep(HidDeskPort.IDLE_MS + 300);
+        assertTrue("given back after the reply", chip.released);
+    }
+
+    @Test
     public void batchKeepsThePortWhilePausing() throws Exception {
         port.prepareBatch();
         HidDeskPort.BatchResult result = port.sendBatch(reports(8, 100));

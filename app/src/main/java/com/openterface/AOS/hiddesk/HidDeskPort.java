@@ -9,6 +9,7 @@ import com.openterface.AOS.serial.SerialSession;
 
 import java.io.IOException;
 import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
@@ -53,6 +54,8 @@ public final class HidDeskPort {
 
     /** Longer than the pauses inside a transfer (at most 100 ms). */
     static final int IDLE_MS = 500;
+    /** The page waits 3000 ms for a reply. It would be lost if the port was given back before. */
+    private static final int REPLY_MS = 3500;
     /** Replies to whatever the app sent last are over by then. */
     private static final int SETTLE_MS = 30;
     private static final byte[] CLOSED = new byte[0];
@@ -64,6 +67,11 @@ public final class HidDeskPort {
         @Override
         public void onBytes(byte[] bytes, int count) {
             received.add(java.util.Arrays.copyOf(bytes, count));
+            try {
+                timer.execute(HidDeskPort.this::replyArrived); // must not block the read thread
+            } catch (RejectedExecutionException e) {
+                // closing
+            }
         }
 
         @Override
@@ -86,8 +94,12 @@ public final class HidDeskPort {
         try {
             active.write(bytes);
         } finally {
-            releaseWhenIdle();
+            releaseAfter(REPLY_MS);
         }
+    }
+
+    private synchronized void replyArrived() {
+        if (session != null) releaseAfter(IDLE_MS);
     }
 
     /** Waits for bytes from the chip. @return null once the port is closed */
@@ -115,7 +127,7 @@ public final class HidDeskPort {
             return new BatchResult(completed, false, e);
         } finally {
             active.setListener(listener);
-            releaseWhenIdle();
+            releaseAfter(IDLE_MS);
         }
     }
 
@@ -150,14 +162,16 @@ public final class HidDeskPort {
         return session;
     }
 
-    private void releaseWhenIdle() {
+    private void releaseAfter(int delayMs) {
+        if (idle != null) idle.cancel(false);
+        idle = null;
         if (closed) return;
         idle = timer.schedule(() -> {
             synchronized (this) {
                 // Cancelling comes too late if this was already waiting for the lock.
                 if (idle != null && idle.getDelay(TimeUnit.MILLISECONDS) <= 0) release();
             }
-        }, IDLE_MS, TimeUnit.MILLISECONDS);
+        }, delayMs, TimeUnit.MILLISECONDS);
     }
 
     private void release() {

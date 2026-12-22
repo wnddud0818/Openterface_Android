@@ -29,7 +29,7 @@
   }
   class ChipError extends Error {}
   class SerialClient {
-    constructor({ timeout = 1200, onFault = () => {} } = {}) {
+    constructor({ timeout = 3000, onFault = () => {} } = {}) {
       this.timeout = timeout; this.onFault = onFault;
       this.connected = false; this.port = null; this.tail = Promise.resolve();
     }

@@ -17,6 +17,7 @@ public class FakeCh9329 implements SerialSession.Transport {
     public int rejectReport;
     /** Never answer the n-th keyboard report (1-based). */
     public int swallowReport;
+    public volatile int replyDelayMs;
     /** Reply bytes are delivered in pieces of this size. */
     public int pieceSize = 3;
     /** Bytes that arrive before the next reply, such as the reply to an earlier command. */
@@ -71,6 +72,11 @@ public class FakeCh9329 implements SerialSession.Transport {
 
     private void deliver(byte[] bytes) {
         serial.execute(() -> {
+            try {
+                Thread.sleep(replyDelayMs);
+            } catch (InterruptedException e) {
+                return;
+            }
             for (int at = 0; at < bytes.length; at += pieceSize) {
                 int count = Math.min(pieceSize, bytes.length - at);
                 byte[] piece = new byte[count];

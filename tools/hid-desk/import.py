@@ -33,8 +33,12 @@ for name in ('transfer.js', 'diff.js', 'decoder-source.js', 'styles.css', 'LICEN
 for name in ('compat.js', 'openterface.css', 'openterface.js'):
     shutil.copyfile(here / name, target / name)
 
-# Newer syntax than an old WebView can parse; missing methods are in compat.js.
-patch('protocol.js', ('first ||= error;', 'first = first || error;', 1))
+patch('protocol.js',
+      # Newer syntax than an old WebView can parse; missing methods are in compat.js.
+      ('first ||= error;', 'first = first || error;', 1),
+      # Replies reach the page through the app's main thread, which drawing can hold up.
+      # HidDeskPort.REPLY_MS has to be longer.
+      ('timeout = 1200', 'timeout = 3000', 1))
 
 patch('android-bridge.js',
       ('constructor(device) { this.device = device;',
