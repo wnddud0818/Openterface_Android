@@ -74,9 +74,10 @@ public final class TextHidSender {
         if (text == null || text.isEmpty()) return Result.COMPLETED;
         UsbDeviceManager manager = KeyBoardManager.getUsbDeviceManager();
         if (manager == null) return Result.FAILED;
-        if (manager.isSessionOpen()) return Result.BUSY;
         try (Ch9329Link link = new Ch9329Link(manager.openSession("text"))) {
             return send(link, text, KeyBoardManager.getCurrentKeyCodeMap(), tags, fast, cancel, progress);
+        } catch (UsbDeviceManager.PortBusyException e) {
+            return Result.BUSY;
         } catch (IOException e) {
             Log.e(TAG, "Text transfer failed: " + e.getMessage(), e);
             return Result.FAILED;

@@ -69,6 +69,13 @@ public final class Ch9329Link implements Closeable {
         });
     }
 
+    /** A link for a chip that is known to answer, without asking it again. */
+    public static Ch9329Link withReplies(SerialSession session) {
+        Ch9329Link link = new Ch9329Link(session);
+        link.replies = true;
+        return link;
+    }
+
     private void onFrame(Ch9329Frame frame) {
         synchronized (lock) {
             // Anything else is a late reply to a command sent before this session.
@@ -105,7 +112,11 @@ public final class Ch9329Link implements Closeable {
      * report is never repeated: after a timeout nobody knows whether the key was typed.
      */
     public void keyboard(int modifier, int usage) throws IOException, InterruptedException {
-        byte[] report = {(byte) modifier, 0, (byte) usage, 0, 0, 0, 0, 0};
+        keyboard(new byte[] {(byte) modifier, 0, (byte) usage, 0, 0, 0, 0, 0});
+    }
+
+    /** @param report modifiers, a zero byte and up to six keys */
+    public void keyboard(byte[] report) throws IOException, InterruptedException {
         if (!replies) {
             session.write(Ch9329Frame.encode(Ch9329Frame.CMD_KEYBOARD, report));
             return;

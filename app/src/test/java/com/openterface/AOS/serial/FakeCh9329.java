@@ -22,7 +22,7 @@ public class FakeCh9329 implements SerialSession.Transport {
     /** Bytes that arrive before the next reply, such as the reply to an earlier command. */
     public byte[] strayBytes;
     public volatile boolean released;
-    public final SerialSession session = new SerialSession("test", this);
+    public volatile SerialSession session = new SerialSession("test", this);
 
     private final ExecutorService serial = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "fake-ch9329");
@@ -30,6 +30,13 @@ public class FakeCh9329 implements SerialSession.Transport {
         return t;
     });
     private int keyboardReports;
+
+    /** Hand out the port again after it was released. */
+    public SerialSession reopen() {
+        released = false;
+        session = new SerialSession("test", this);
+        return session;
+    }
 
     @Override
     public synchronized void write(SerialSession owner, byte[] bytes) throws IOException {

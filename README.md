@@ -10,6 +10,7 @@ Our [Openterface Mini-KVM](https://openterface.com/) crowdfunding campaign is no
 - Support for absolute mouse control (relative mouse control is a work in progress).
 - Function key support.
 - Image adjustments, including brightness, contrast, and hue.
+- Korean text input, file transfer by keystrokes and receiving files by QR code ([guide, in Korean](docs/FILE_TRANSFER.md)).
 
 🚀 **Let's shake things up in KVM technology together!**
 

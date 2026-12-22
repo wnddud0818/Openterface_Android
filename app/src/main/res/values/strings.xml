@@ -762,4 +762,12 @@
     <string name="qr_type_sender_explanation">Open an empty Notepad window on the target in English input mode and click into it. The app types a small web page (about 4,800 characters).\n\nThen save it as qr-send.html and open it with Chrome or Edge.</string>
     <string name="qr_type_sender_progress">Typing… %1$d%% (tap to stop)</string>
     <string name="qr_type_sender_done">Typed. Save it as qr-send.html and open it in a browser.</string>
+
+    <!-- File transfer and CH9329 settings -->
+    <string name="hiddesk_title">Send files · CH9329 settings</string>
+    <string name="hiddesk_menu_item">Send files</string>
+    <string name="hiddesk_not_connected">No Openterface device or CH9329 cable is connected.</string>
+    <string name="hiddesk_rejected">The CH9329 rejected the command. Part of the input may have arrived.</string>
+    <string name="hiddesk_save_cancelled">Saving was cancelled.</string>
+    <string name="hiddesk_no_webview">Android System WebView is not available. Install or update it.</string>
 </resources>

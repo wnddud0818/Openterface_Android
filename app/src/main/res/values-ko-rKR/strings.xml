@@ -673,4 +673,12 @@
     <string name="qr_type_sender_explanation">대상 PC에서 빈 메모장을 열고, 영문(A) 상태로 창을 클릭해 두세요. 작은 웹 페이지(약 4,800자)를 입력합니다.\n\n입력이 끝나면 qr-send.html로 저장한 뒤 Chrome이나 Edge로 여세요.</string>
     <string name="qr_type_sender_progress">입력 중… %1$d%% (누르면 중지)</string>
     <string name="qr_type_sender_done">입력했습니다. qr-send.html로 저장한 뒤 브라우저로 여세요.</string>
+
+    <!-- File transfer and CH9329 settings -->
+    <string name="hiddesk_title">파일 보내기 · CH9329 설정</string>
+    <string name="hiddesk_menu_item">파일 보내기</string>
+    <string name="hiddesk_not_connected">Openterface 장치나 CH9329 케이블이 연결되어 있지 않습니다.</string>
+    <string name="hiddesk_rejected">CH9329가 명령을 거부했습니다. 일부 입력은 전달되었을 수 있습니다.</string>
+    <string name="hiddesk_save_cancelled">저장을 취소했습니다.</string>
+    <string name="hiddesk_no_webview">Android System WebView를 사용할 수 없습니다. 설치하거나 업데이트하세요.</string>
 </resources>

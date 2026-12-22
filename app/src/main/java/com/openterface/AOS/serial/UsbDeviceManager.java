@@ -97,6 +97,13 @@ public class UsbDeviceManager {
     private static final String KEY_PREFERRED_BAUDRATE = "preferred_baudrate";
     private UsbDeviceManager usbDeviceManager;
 
+    /** Another transfer has the serial port. */
+    public static final class PortBusyException extends IOException {
+        PortBusyException(String owner) {
+            super("Serial port in use by " + owner);
+        }
+    }
+
     public interface OnDataReadListener {
         void onDataRead(byte[] data, int length);
     }
@@ -2592,7 +2599,7 @@ public class UsbDeviceManager {
         SerialSession opened;
         synchronized (writeLock) {
             if (!isConnected()) throw new IOException("No device connected");
-            if (session != null) throw new IOException("Serial port in use by " + session.owner);
+            if (session != null) throw new PortBusyException(session.owner);
             opened = new SerialSession(owner, sessionTransport);
             session = opened;
         }

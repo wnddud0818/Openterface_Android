@@ -396,6 +396,34 @@
                 android:textSize="14sp"
                 android:textColor="@color/text_primary" />
         </LinearLayout>
+
+        <!-- Send files as keystrokes, CH9329 settings -->
+        <LinearLayout
+            android:id="@+id/settings_hid_desk_layout"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:paddingVertical="12dp"
+            android:clickable="true"
+            android:focusable="true"
+            android:background="?android:attr/selectableItemBackground">
+
+            <ImageView
+                android:layout_width="24dp"
+                android:layout_height="24dp"
+                android:src="@drawable/ic_upload_file_24"
+                android:layout_marginEnd="12dp"
+                app:tint="@color/text_primary" />
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/hiddesk_title"
+                android:textSize="14sp"
+                android:textColor="@color/text_primary" />
+        </LinearLayout>
     </LinearLayout>
 
     <!-- Theme Settings Section -->

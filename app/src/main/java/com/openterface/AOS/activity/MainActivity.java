@@ -180,7 +180,7 @@ import android.content.BroadcastReceiver;
 import android.content.IntentFilter;
 
 public class MainActivity extends BaseActivity implements SettingsFloatingFragment.SettingsCallback,
-        com.openterface.AOS.fragment.QrReceiveFragment.Host {
+        com.openterface.AOS.fragment.QrReceiveFragment.Host, com.openterface.AOS.hiddesk.HidDeskFragment.Host {
 
     private static final String TAG = "OP-UI";
     private static final boolean DEBUG = true;
@@ -1534,6 +1534,7 @@ public class MainActivity extends BaseActivity implements SettingsFloatingFragme
      * Get the UsbDeviceManager instance
      * @return the UsbDeviceManager instance
      */
+    @Override
     public UsbDeviceManager getUsbDeviceManager() {
         return usbDeviceManager;
     }
@@ -2965,6 +2966,13 @@ public class MainActivity extends BaseActivity implements SettingsFloatingFragme
         if (getSupportFragmentManager().findFragmentByTag("qr_receive") != null) return;
         closeSettingsPanel();
         new com.openterface.AOS.fragment.QrReceiveFragment().show(getSupportFragmentManager(), "qr_receive");
+    }
+
+    /** Open the panel that sends files as keystrokes and edits the settings of the CH9329. */
+    public void showHidDeskPanel() {
+        if (getSupportFragmentManager().findFragmentByTag("hid_desk") != null) return;
+        closeSettingsPanel();
+        new com.openterface.AOS.hiddesk.HidDeskFragment().show(getSupportFragmentManager(), "hid_desk");
     }
 
     /**
@@ -4725,6 +4733,10 @@ public class MainActivity extends BaseActivity implements SettingsFloatingFragme
         View qrReceiveLayout = view.findViewById(R.id.settings_qr_receive_layout);
         if (qrReceiveLayout != null) {
             qrReceiveLayout.setOnClickListener(v -> showQrReceivePanel());
+        }
+        View hidDeskLayout = view.findViewById(R.id.settings_hid_desk_layout);
+        if (hidDeskLayout != null) {
+            hidDeskLayout.setOnClickListener(v -> showHidDeskPanel());
         }
     }
 
