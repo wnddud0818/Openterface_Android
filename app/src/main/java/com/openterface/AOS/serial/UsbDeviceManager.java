@@ -67,11 +67,11 @@ public class UsbDeviceManager {
     private HandlerThread mSerialThread;
     private Handler mSerialAsyncHandler;
     private Context context;
-    private boolean isReading = false;
+    private volatile boolean isReading = false;
     private TextView tvReceivedData;
     private int currentBaudrate = -1; // Track the working baudrate
     private int preferredBaudrate = DEFAULT_BAUDRATE;
-    private boolean userSelectedBaudrate = false; // Track if user explicitly selected baudrate
+    private boolean hasUserPreferredBaudrate = false; // User explicitly selected a baudrate (persisted)
     private UsbDevice pendingDevice; // Device waiting for connection
     private volatile boolean isConnecting = false; // Prevents double-connect from fallback + onDeviceOpen
     private volatile boolean isReconnecting = false; // Single-flight guard for baudrate reconnects
@@ -88,8 +88,11 @@ public class UsbDeviceManager {
     
     // Baudrate constants - similar to C++ version
     private static final int BAUDRATE_HIGHSPEED = 115200;
+    private static final int BAUDRATE_MIDSPEED = 57600;
     private static final int BAUDRATE_LOWSPEED = 9600;
     private static final int DEFAULT_BAUDRATE = BAUDRATE_HIGHSPEED; // Try high speed first
+    private static final String SERIAL_SETTINGS = "serial_settings";
+    private static final String KEY_PREFERRED_BAUDRATE = "preferred_baudrate";
     private UsbDeviceManager usbDeviceManager;
 
     public interface OnDataReadListener {
@@ -1824,6 +1827,13 @@ public class UsbDeviceManager {
     public UsbDeviceManager(Context context, UsbManager usbManager) {
         this.context = context;
         this.usbManager = usbManager;
+        int savedBaudrate = context.getSharedPreferences(SERIAL_SETTINGS, Context.MODE_PRIVATE)
+                .getInt(KEY_PREFERRED_BAUDRATE, -1);
+        if (savedBaudrate == BAUDRATE_LOWSPEED || savedBaudrate == BAUDRATE_MIDSPEED
+                || savedBaudrate == BAUDRATE_HIGHSPEED) {
+            preferredBaudrate = savedBaudrate;
+            hasUserPreferredBaudrate = true;
+        }
         mSerialThread = new HandlerThread("Serial");
         mSerialThread.start();
         mSerialAsyncHandler = new Handler(mSerialThread.getLooper());
@@ -2087,47 +2097,47 @@ public class UsbDeviceManager {
      * Apply device-specific configuration based on VID/PID
      */
     private void applyDeviceSpecificConfig(UsbDevice device) {
+        // Keep the user's selection when USB devices are detected again.
+        if (hasUserPreferredBaudrate) {
+            Log.d(TAG, "Keeping user-selected baudrate: " + preferredBaudrate);
+            return;
+        }
         int vid = device.getVendorId();
         int pid = device.getProductId();
 
         Log.d(TAG, "Applying configuration for device " + String.format("%04X:%04X", vid, pid));
 
-        // Only set default baudrate if user hasn't explicitly selected one
-        if (!userSelectedBaudrate) {
-            if (vid == 0x1A86) {
-                // CH340/CH341 based devices
-                if (pid == 0xFE0C) {
-                    preferredBaudrate = BAUDRATE_HIGHSPEED;
-                    Log.d(TAG, "Device 1A86:FE0C - Mini-KVM v2: Default to 115200 baud");
-                } else if (pid == 0x7523) {
-                    // CH340 based devices - CH32V208 or CH9329
-                    // Qt auto-detects: tries 115200 first, then 9600
-                    // But this CH9329 firmware needs 115200 for config commands AND mouse to work
-                    preferredBaudrate = BAUDRATE_HIGHSPEED;  // 115200
-                    Log.d(TAG, "Device 1A86:7523 - Mini-KVM v1: Default to 115200 baud (CH9329 needs it)");
-                } else {
-                    Log.w(TAG, "Unknown 1A86 device PID: " + String.format("%04X", pid));
-                    preferredBaudrate = DEFAULT_BAUDRATE;
-                }
-                Log.d(TAG, "Will configure CH340 flow control after connection");
-            } else if (vid == 0x345F && pid == 0x2109) {
-                // KVMGO-VGA (MS2109S) — composite UVC+serial device
+        if (vid == 0x1A86) {
+            // CH340/CH341 based devices
+            if (pid == 0xFE0C) {
                 preferredBaudrate = BAUDRATE_HIGHSPEED;
-                Log.d(TAG, "Device 345F:2109 - KVMGO-VGA (MS2109S): Default to 115200 baud");
-            } else if (vid == 0x345F && pid == 0x2132) {
-                // KVMGO — composite UVC+serial device
-                preferredBaudrate = BAUDRATE_HIGHSPEED;
-                Log.d(TAG, "Device 345F:2132 - KVMGO: Default to 115200 baud");
-            } else if (vid == 0x534D && pid == 0x2109) {
-                // Mini-KVM v1 UVC interface — composite UVC+serial device
-                preferredBaudrate = BAUDRATE_HIGHSPEED;
-                Log.d(TAG, "Device 534D:2109 - Mini-KVM v1 UVC: Default to 115200 baud");
+                Log.d(TAG, "Device 1A86:FE0C - Mini-KVM v2: Default to 115200 baud");
+            } else if (pid == 0x7523) {
+                // CH340 based devices - CH32V208 or CH9329
+                // Qt auto-detects: tries 115200 first, then 9600
+                // But this CH9329 firmware needs 115200 for config commands AND mouse to work
+                preferredBaudrate = BAUDRATE_HIGHSPEED;  // 115200
+                Log.d(TAG, "Device 1A86:7523 - Mini-KVM v1: Default to 115200 baud (CH9329 needs it)");
             } else {
-                Log.w(TAG, "Non-standard device VID: " + String.format("%04X", vid) + " — using default baudrate");
+                Log.w(TAG, "Unknown 1A86 device PID: " + String.format("%04X", pid));
                 preferredBaudrate = DEFAULT_BAUDRATE;
             }
+            Log.d(TAG, "Will configure CH340 flow control after connection");
+        } else if (vid == 0x345F && pid == 0x2109) {
+            // KVMGO-VGA (MS2109S) — composite UVC+serial device
+            preferredBaudrate = BAUDRATE_HIGHSPEED;
+            Log.d(TAG, "Device 345F:2109 - KVMGO-VGA (MS2109S): Default to 115200 baud");
+        } else if (vid == 0x345F && pid == 0x2132) {
+            // KVMGO — composite UVC+serial device
+            preferredBaudrate = BAUDRATE_HIGHSPEED;
+            Log.d(TAG, "Device 345F:2132 - KVMGO: Default to 115200 baud");
+        } else if (vid == 0x534D && pid == 0x2109) {
+            // Mini-KVM v1 UVC interface — composite UVC+serial device
+            preferredBaudrate = BAUDRATE_HIGHSPEED;
+            Log.d(TAG, "Device 534D:2109 - Mini-KVM v1 UVC: Default to 115200 baud");
         } else {
-            Log.d(TAG, "User has selected baudrate, keeping: " + preferredBaudrate);
+            Log.w(TAG, "Non-standard device VID: " + String.format("%04X", vid) + " — using default baudrate");
+            preferredBaudrate = DEFAULT_BAUDRATE;
         }
 
         Log.d(TAG, "Preferred baudrate set to: " + preferredBaudrate);
@@ -2251,13 +2261,13 @@ public class UsbDeviceManager {
             baudrates = new int[] { BAUDRATE_HIGHSPEED };
             Log.d(TAG, "Mini-KVM v2 (1A86:FE0C) - trying 115200 baud only");
         } else if (vid == 0x1A86 && pid == 0x7523) {
-            // Mini-KVM v1: Supports both 9600 and 115200
-            baudrates = new int[] { BAUDRATE_HIGHSPEED, BAUDRATE_LOWSPEED };
-            Log.d(TAG, "Mini-KVM v1 (1A86:7523) - trying 115200 and 9600 baud");
+            // Include 57600 for CH340 devices configured to use that speed.
+            baudrates = new int[] { BAUDRATE_HIGHSPEED, BAUDRATE_MIDSPEED, BAUDRATE_LOWSPEED };
+            Log.d(TAG, "Mini-KVM v1 (1A86:7523) - trying 115200, 57600 and 9600 baud");
         } else {
             // Fallback for any other device
-            baudrates = new int[] { BAUDRATE_HIGHSPEED, BAUDRATE_LOWSPEED };
-            Log.d(TAG, "Unknown device - trying both baudrates");
+            baudrates = new int[] { BAUDRATE_HIGHSPEED, BAUDRATE_MIDSPEED, BAUDRATE_LOWSPEED };
+            Log.d(TAG, "Unknown device - trying 115200, 57600 and 9600 baud");
         }
         
         Log.d(TAG, "Available baudrates for this device: " + java.util.Arrays.toString(baudrates));
@@ -2358,11 +2368,12 @@ public class UsbDeviceManager {
                 
                 // Try with basic 8N1 configuration
                 try {
-                    port.setParameters(9600, 8, UsbSerialPort.STOPBITS_1, UsbSerialPort.PARITY_NONE);
-                    Log.d(TAG, "✅ Direct configuration succeeded at 9600 baud");
-                    currentBaudrate = 9600;
+                    int recoveryBaudrate = hasUserPreferredBaudrate ? preferredBaudrate : BAUDRATE_LOWSPEED;
+                    port.setParameters(recoveryBaudrate, 8, UsbSerialPort.STOPBITS_1, UsbSerialPort.PARITY_NONE);
+                    Log.d(TAG, "✅ Direct configuration succeeded at " + recoveryBaudrate + " baud");
+                    currentBaudrate = recoveryBaudrate;
                     if (onConnectionStatusListener != null) {
-                        onConnectionStatusListener.onConnected(9600);
+                        onConnectionStatusListener.onConnected(recoveryBaudrate);
                     }
                     startReading();
                 } catch (Exception e) {
@@ -2566,11 +2577,13 @@ public class UsbDeviceManager {
     /**
      * Set the preferred baudrate for serial communication
      * This is called when user explicitly selects a baudrate
-     * @param baudrate the preferred baudrate (9600 or 115200)
+     * @param baudrate the preferred baudrate (9600, 57600 or 115200)
      */
     public void setPreferredBaudrate(int baudrate) {
         this.preferredBaudrate = baudrate;
-        this.userSelectedBaudrate = true; // Mark that user has made an explicit choice
+        hasUserPreferredBaudrate = true;
+        context.getSharedPreferences(SERIAL_SETTINGS, Context.MODE_PRIVATE).edit()
+                .putInt(KEY_PREFERRED_BAUDRATE, baudrate).apply();
         Log.d(TAG, "Preferred baudrate set to: " + baudrate + " (user selected)");
     }
 
@@ -2601,12 +2614,13 @@ public class UsbDeviceManager {
         // Camera is already open at this point, so we can connect serial immediately
         setPreferredBaudrate(baudrate);
 
+        // The read loop occupies the serial looper, so it has to be stopped here. Stopping it
+        // inside the posted task would never happen: that task would wait behind the loop.
+        isReading = false;
+
         mSerialAsyncHandler.post(() -> {
             try {
                 Log.d(TAG, "reconnectWithBaudrate: closing existing connection and clearing state...");
-
-                // Stop reading thread first
-                isReading = false;
 
                 // Close serial port
                 if (port != null && port.isOpen()) {
@@ -3295,5 +3309,4 @@ public class UsbDeviceManager {
         
         return modifiers;
     }
-
 }
