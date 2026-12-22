@@ -104,14 +104,7 @@ public class UsbDeviceManagerBaudrateTest {
         Handler handler = mock(Handler.class);
         setField(manager, "mSerialAsyncHandler", handler);
         setField(manager, "isConnecting", true);
-        // The read loop owns the serial looper while it runs, so it has to be told to stop
-        // before the reconnect task is queued behind it.
         setField(manager, "isReading", true);
-        when(handler.post(any(Runnable.class))).thenAnswer(call -> {
-            assertFalse("read loop still running when the reconnect is queued",
-                    (Boolean) getField(manager, "isReading"));
-            return true;
-        });
         UsbDeviceManager.OnConnectionStatusListener listener =
                 mock(UsbDeviceManager.OnConnectionStatusListener.class);
         manager.setOnConnectionStatusListener(listener);
@@ -126,6 +119,7 @@ public class UsbDeviceManagerBaudrateTest {
 
         verify(port).close();
         verify(listener).onDisconnected();
+        assertFalse((Boolean) getField(manager, "isReading"));
         // The reconnect task closes the port and then queues connect().
         verify(handler, times(2)).post(any(Runnable.class));
     }

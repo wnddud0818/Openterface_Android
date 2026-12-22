@@ -36,12 +36,14 @@ import android.content.IntentFilter;
 import android.hardware.usb.UsbDevice;
 import android.hardware.usb.UsbInterface;
 import android.hardware.usb.UsbManager;
+import android.hardware.usb.UsbRequest;
 
 import android.os.Handler;
 import android.os.HandlerThread;
 import android.util.Log;
 
 import java.io.IOException;
+import java.nio.ByteBuffer;
 import java.util.HashMap;
 import java.util.List;
 
@@ -62,7 +64,7 @@ public class UsbDeviceManager {
     private static final String TAG = "OP-SERIAL";
 
     private UsbManager usbManager;
-    public static UsbSerialPort port;
+    public static volatile UsbSerialPort port;
     public static UsbSerialDriver driver;
     private HandlerThread mSerialThread;
     private Handler mSerialAsyncHandler;
@@ -104,6 +106,15 @@ public class UsbDeviceManager {
         void onDisconnected();
         void onError(String error);
     }
+
+    // Every write goes through this lock; while a session is open only its owner may write.
+    private final Object writeLock = new Object();
+    private volatile SerialSession session;
+    private UsbRequest fe0cReadRequest; // Only present while a session listens to an FE0C device
+
+    private static final int SESSION_WRITE_TIMEOUT_MS = 1000;
+    private static final int MAX_READ_FAILURES = 5;
+    private static final int READ_RETRY_DELAY_MS = 50;
 
     private OnDataReadListener onDataReadListener;
     private OnConnectionStatusListener onConnectionStatusListener;
@@ -2395,6 +2406,7 @@ public class UsbDeviceManager {
     }
 
     private void closeDevice() {
+        failSession("USB device disconnected");
         try {
             // Clean up FE0C direct connection if exists
             releaseFe0cConnection();
@@ -2518,29 +2530,181 @@ public class UsbDeviceManager {
             return;
         }
 
+        // The loop needs its own thread. On the serial handler it would block every task queued
+        // there, such as the delayed key release and the reconnect after a baudrate change.
+        final UsbSerialPort readPort = port;
         isReading = true;
-        mSerialAsyncHandler.post(() -> {
-            byte[] buffer = new byte[1024];
-            while (isReading) {
+        Thread reader = new Thread(() -> readLoop(readPort), "SerialRead");
+        reader.setDaemon(true);
+        reader.start();
+    }
+
+    private void readLoop(UsbSerialPort readPort) {
+        byte[] buffer = new byte[1024];
+        int failures = 0;
+        while (isReading && readPort == port) {
+            try {
+                // Timeout 0 waits on an asynchronous request until data arrives or the port is
+                // closed. Polling with a short timeout loses the bytes that arrive just as it
+                // expires, and a lost reply would abort a running transfer.
+                int count = readPort.read(buffer, 0);
+                failures = 0;
+                if (count > 0) dispatchRead(buffer, count);
+            } catch (IOException | RuntimeException e) {
+                if (!isReading || readPort != port || !readPort.isOpen()) break;
+                Log.e(TAG, "Error reading from port", e);
+                if (++failures >= MAX_READ_FAILURES) {
+                    failSession("Serial port stopped responding");
+                    break;
+                }
                 try {
-                    int numBytesRead = port.read(buffer, 5);
-                    if (numBytesRead > 0) {
-                        StringBuilder allReadData = new StringBuilder();
-                        for (int i = 0; i < numBytesRead; i++) {
-                            allReadData.append(String.format("%02X ", buffer[i]));
-                        }
-                        Log.d(TAG, "Read data: " + allReadData.toString().trim());
-                        
-                        if (onDataReadListener != null) {
-                            onDataReadListener.onDataRead(buffer, numBytesRead);
-                        }
-                    }
-                } catch (IOException e) {
-                    Log.e(TAG, "Error reading from port", e);
+                    Thread.sleep(READ_RETRY_DELAY_MS);
+                } catch (InterruptedException interrupted) {
                     break;
                 }
             }
-        });
+        }
+        Log.d(TAG, "Serial read loop finished");
+    }
+
+    private void dispatchRead(byte[] buffer, int count) {
+        SerialSession active = session;
+        if (active != null) {
+            active.deliver(buffer, count);
+            return;
+        }
+        if (Log.isLoggable(TAG, Log.VERBOSE)) {
+            Log.v(TAG, "Read data: " + bytesToHexString(java.util.Arrays.copyOf(buffer, count)));
+        }
+        if (onDataReadListener != null) {
+            onDataReadListener.onDataRead(buffer, count);
+        }
+    }
+
+    /**
+     * Take exclusive use of the serial port until the session is closed. Every other key and
+     * mouse report is dropped meanwhile.
+     *
+     * @param owner short name for the log
+     * @throws IOException if no device is connected or another session is open
+     */
+    public SerialSession openSession(String owner) throws IOException {
+        SerialSession opened;
+        synchronized (writeLock) {
+            if (!isConnected()) throw new IOException("No device connected");
+            if (session != null) throw new IOException("Serial port in use by " + session.owner);
+            opened = new SerialSession(owner, sessionTransport);
+            session = opened;
+        }
+        Log.i(TAG, "Serial session opened: " + owner);
+        startFe0cReading();
+        return opened;
+    }
+
+    public boolean isSessionOpen() {
+        return session != null;
+    }
+
+    private final SerialSession.Transport sessionTransport = new SerialSession.Transport() {
+        @Override
+        public void write(SerialSession owner, byte[] bytes) throws IOException {
+            synchronized (writeLock) {
+                if (session != owner) throw new IOException("Serial session closed");
+                writePort(bytes, SESSION_WRITE_TIMEOUT_MS);
+            }
+        }
+
+        @Override
+        public void release(SerialSession owner) {
+            synchronized (writeLock) {
+                if (session != owner) return;
+                releaseInputs();
+                session = null;
+            }
+            stopFe0cReading();
+            Log.i(TAG, "Serial session closed: " + owner.owner);
+        }
+    };
+
+    /** Nothing may stay pressed on the target when a session ends. The caller holds writeLock. */
+    private void releaseInputs() {
+        if (!isConnected()) return;
+        try {
+            writePort(Ch9329Frame.keyboard(0, 0), SESSION_WRITE_TIMEOUT_MS);
+            writePort(Ch9329Frame.mouseRelease(), SESSION_WRITE_TIMEOUT_MS);
+        } catch (IOException e) {
+            Log.w(TAG, "Could not release keys at the end of the session: " + e.getMessage());
+        }
+    }
+
+    /** End the session from this side: the other writers may use the port again right away. */
+    private void failSession(String reason) {
+        SerialSession active;
+        synchronized (writeLock) {
+            active = session;
+            if (active == null) return;
+            releaseInputs();
+            session = null;
+        }
+        stopFe0cReading();
+        Log.w(TAG, "Serial session of " + active.owner + " ended: " + reason);
+        active.fail(new IOException(reason));
+    }
+
+    /**
+     * FE0C devices are normally used without reading. During a session their replies are worth
+     * having, so listen on the bulk IN endpoint; if nothing comes back the session owner notices.
+     */
+    private void startFe0cReading() {
+        final UsbDeviceConnection connection = fe0cConnection;
+        final UsbInterface dataInterface = fe0cInterface;
+        if (connection == null || dataInterface == null) return;
+        UsbEndpoint in = null;
+        for (int i = 0; i < dataInterface.getEndpointCount(); i++) {
+            UsbEndpoint endpoint = dataInterface.getEndpoint(i);
+            if (endpoint.getType() == UsbConstants.USB_ENDPOINT_XFER_BULK
+                    && endpoint.getDirection() == UsbConstants.USB_DIR_IN) {
+                in = endpoint;
+                break;
+            }
+        }
+        final UsbRequest request = new UsbRequest();
+        if (in == null || !request.initialize(connection, in)) {
+            Log.w(TAG, "FE0C: no readable endpoint, replies unavailable");
+            return;
+        }
+        synchronized (writeLock) {
+            fe0cReadRequest = request;
+        }
+        Thread reader = new Thread(() -> readFe0c(connection, request), "SerialReadFE0C");
+        reader.setDaemon(true);
+        reader.start();
+    }
+
+    private void readFe0c(UsbDeviceConnection connection, UsbRequest request) {
+        byte[] buffer = new byte[256];
+        try {
+            while (fe0cReadRequest == request) {
+                ByteBuffer target = ByteBuffer.wrap(buffer);
+                if (!request.queue(target, buffer.length) || connection.requestWait() == null) break;
+                if (target.position() > 0 && fe0cReadRequest == request) {
+                    dispatchRead(buffer, target.position());
+                }
+            }
+        } catch (RuntimeException e) {
+            Log.w(TAG, "FE0C read stopped: " + e.getMessage());
+        } finally {
+            request.close();
+        }
+    }
+
+    private void stopFe0cReading() {
+        UsbRequest request;
+        synchronized (writeLock) {
+            request = fe0cReadRequest;
+            fe0cReadRequest = null;
+        }
+        if (request != null) request.cancel();
     }
 
     /**
@@ -2614,13 +2778,11 @@ public class UsbDeviceManager {
         // Camera is already open at this point, so we can connect serial immediately
         setPreferredBaudrate(baudrate);
 
-        // The read loop occupies the serial looper, so it has to be stopped here. Stopping it
-        // inside the posted task would never happen: that task would wait behind the loop.
-        isReading = false;
-
         mSerialAsyncHandler.post(() -> {
             try {
                 Log.d(TAG, "reconnectWithBaudrate: closing existing connection and clearing state...");
+                failSession("Serial port reconnecting");
+                isReading = false;
 
                 // Close serial port
                 if (port != null && port.isOpen()) {
@@ -2683,14 +2845,7 @@ public class UsbDeviceManager {
      * @return true if write successful
      */
     public boolean writeKeyboardData(byte[] data, int timeout) {
-        if (data == null || data.length == 0) {
-            return false;
-        }
-        // Route to FE0C bulk transfer if available
-        if (fe0cConnection != null && fe0cInterface != null) {
-            return writeFE0CData(data, timeout);
-        }
-        // Fallback to serial port for 7523 devices
+        // writeData() picks FE0C bulk transfer or the serial port
         return writeData(data, timeout);
     }
 
@@ -2713,6 +2868,39 @@ public class UsbDeviceManager {
      * @return true if write successful, false otherwise
      */
     public boolean writeData(byte[] data, int timeout) {
+        synchronized (writeLock) {
+            if (session != null) {
+                Log.d(TAG, "Write ignored, serial port in use by " + session.owner);
+                return false;
+            }
+            return writeDataLocked(data, timeout);
+        }
+    }
+
+    /** Write without the per-packet logging of {@link #writeData}; the caller holds writeLock. */
+    private void writePort(byte[] data, int timeout) throws IOException {
+        if (fe0cConnection != null && fe0cInterface != null) {
+            if (!writeFE0CData(data, timeout)) throw new IOException("USB write failed");
+            return;
+        }
+        UsbSerialPort target = port;
+        if (target == null || !target.isOpen()) throw new IOException("Serial port not open");
+        try {
+            target.write(data, timeout);
+        } catch (IOException writeEx) {
+            // CH340's testConnection() can fail (rc=-1) even when the port is open.
+            // Fall back to direct bulkTransfer which bypasses the test.
+            if (serialConnection == null || outEndpoint == null) throw writeEx;
+            Log.w(TAG, "port.write() failed (testConnection rc=-1?), " +
+                "trying direct bulkTransfer fallback: " + writeEx.getMessage());
+            int written = serialConnection.bulkTransfer(outEndpoint, data, data.length, timeout);
+            if (written < 0) {
+                throw new IOException("bulkTransfer also failed, rc=" + written, writeEx);
+            }
+        }
+    }
+
+    private boolean writeDataLocked(byte[] data, int timeout) {
         // Special handling for FE0C devices that use direct USB communication
         if (fe0cConnection != null && fe0cInterface != null) {
             return writeFE0CData(data, timeout);
@@ -2771,22 +2959,7 @@ public class UsbDeviceManager {
             }
             
             long startTime = System.currentTimeMillis();
-            try {
-                port.write(data, timeout);
-            } catch (IOException writeEx) {
-                // CH340's testConnection() can fail (rc=-1) even when the port is open.
-                // Fall back to direct bulkTransfer which bypasses the test.
-                if (serialConnection != null && outEndpoint != null) {
-                    Log.w(TAG, "port.write() failed (testConnection rc=-1?), " +
-                        "trying direct bulkTransfer fallback: " + writeEx.getMessage());
-                    int written = serialConnection.bulkTransfer(outEndpoint, data, data.length, timeout);
-                    if (written < 0) {
-                        throw new IOException("bulkTransfer also failed, rc=" + written, writeEx);
-                    }
-                } else {
-                    throw writeEx;
-                }
-            }
+            writePort(data, timeout);
             long endTime = System.currentTimeMillis();
 
             Log.d(TAG, "✅ Successfully wrote " + data.length + " bytes in " + (endTime - startTime) + "ms");
@@ -3099,10 +3272,7 @@ public class UsbDeviceManager {
         Log.d(TAG, "=== KEY RELEASE DEBUG ===");
         
         // CH9329 key release command: all keys released
-        byte[] releaseCommand = {
-            0x57, (byte) 0xAB, 0x00, 0x02, 0x08, 
-            0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00
-        };
+        byte[] releaseCommand = Ch9329Frame.keyboard(0, 0);
         
         Log.d(TAG, "Release command: " + bytesToHexString(releaseCommand));
         
@@ -3160,24 +3330,7 @@ public class UsbDeviceManager {
      * @return formatted command bytes
      */
     private byte[] formatCH9329KeyboardCommand(int keyCode, int modifiers) {
-        // CH9329 keyboard command format:
-        // [0x57, 0xAB, 0x00, 0x02, 0x08, mod, 0x00, key1, key2, key3, key4, key5, key6]
-        byte[] command = new byte[13];
-        command[0] = 0x57;           // Header
-        command[1] = (byte) 0xAB;    // Header
-        command[2] = 0x00;           // Address
-        command[3] = 0x02;           // Command: Keyboard
-        command[4] = 0x08;           // Data length
-        command[5] = (byte) modifiers; // Modifier keys
-        command[6] = 0x00;           // Reserved
-        command[7] = (byte) keyCode; // Key 1
-        command[8] = 0x00;           // Key 2
-        command[9] = 0x00;           // Key 3
-        command[10] = 0x00;          // Key 4
-        command[11] = 0x00;          // Key 5
-        command[12] = 0x00;          // Key 6
-        
-        return command;
+        return Ch9329Frame.keyboard(modifiers, keyCode);
     }
     
     /**
