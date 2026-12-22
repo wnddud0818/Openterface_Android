@@ -404,6 +404,12 @@
   $('typeDecoder').addEventListener('click', () => exclusive('빠른 디코더 타이핑', async signal => {
     await transmit(atob(window.WVK_INSTALLER_BASE64), signal); return '대상 편집기에서 decoder.html로 저장하고 Chrome / Edge로 열어 주세요. 디코더가 자동으로 펼쳐집니다.';
   }, { caps:true, delay:true }));
+  $('typeQrSender').addEventListener('click', () => exclusive('QR 송신기 타이핑', async signal => {
+    const page = await fetch('../qr/qr-send-installer.html');
+    if (!page.ok) throw new Error('QR 송신기 파일을 찾지 못했습니다.');
+    await transmit(await page.text(), signal);
+    return '대상 편집기에서 qr-send.html로 저장하고 Chrome / Edge로 연 뒤, 앱에서 “QR로 받기”를 여세요.';
+  }, { caps:true, delay:true }));
   $('typeFullDecoder').addEventListener('click', () => exclusive('디코더 전체 소스 타이핑', async signal => {
     await transmit(decoderSource(), signal); return '대상 편집기에서 decoder.html로 저장하고 브라우저로 열어 주세요.';
   }, { caps:true, delay:true }));

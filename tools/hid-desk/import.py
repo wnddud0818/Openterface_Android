@@ -62,9 +62,26 @@ patch('index.html',
       # The app connects with these speeds only.
       ('<option value="19200">19200 bps</option>', '', 1),
       ('<option value="38400">38400 bps</option>', '', 1),
-      ('위쪽 “통신 속도”만 바꾸면', '앱의 보율 설정만 바꾸면', 1))
+      ('위쪽 “통신 속도”만 바꾸면', '앱의 보율 설정만 바꾸면', 1),
+      # The way back: the app reads this page's QR codes from the video.
+      ('전체 소스 타이핑 ↗</button></details></div>',
+       '전체 소스 타이핑 ↗</button></details></div>\n'
+       '          <div class="card"><div class="card-heading"><div><span class="eyebrow">OTHER DIRECTION</span>'
+       '<h2>대상 PC에 QR 송신기 준비하기</h2></div></div>'
+       '<p class="body-copy">대상 PC의 파일을 이 기기로 가져올 때 씁니다. 화면에 뜬 QR을 앱의 “QR로 받기”가 읽습니다.</p>'
+       '<div class="action-row"><button id="typeQrSender" class="primary" data-device>QR 송신기 타이핑 ↗</button></div>'
+       '<p class="hint">대상 PC의 빈 메모장을 영문(A) 상태로 선택하세요. 약 4,800자를 입력합니다. '
+       '입력이 끝나면 qr-send.html로 저장하고 Chrome / Edge에서 여세요.</p></div>', 1))
 
 patch('app.js',
+      ("  $('typeFullDecoder').addEventListener(",
+       "  $('typeQrSender').addEventListener('click', () => exclusive('QR 송신기 타이핑', async signal => {\n"
+       "    const page = await fetch('../qr/qr-send-installer.html');\n"
+       "    if (!page.ok) throw new Error('QR 송신기 파일을 찾지 못했습니다.');\n"
+       "    await transmit(await page.text(), signal);\n"
+       "    return '대상 편집기에서 qr-send.html로 저장하고 Chrome / Edge로 연 뒤, 앱에서 “QR로 받기”를 여세요.';\n"
+       "  }, { caps:true, delay:true }));\n"
+       "  $('typeFullDecoder').addEventListener(", 1),
       ("+ (linked === 'usb' ? ' · USB 직접' : '')", '', 1),
       ('      await client.close(); linked = kind;\n',
        "      if (port.baudRate) $('baud').value = String(port.baudRate);\n"

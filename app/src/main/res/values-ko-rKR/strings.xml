@@ -668,7 +668,7 @@
     <string name="qr_item_details">%1$s · %2$.1f초</string>
     <string name="qr_size_mismatch">원본과 크기가 다릅니다</string>
     <string name="qr_decoder_missing">이 기기에서는 QR을 읽을 수 없습니다</string>
-    <string name="qr_type_sender">대상 PC에 송신 페이지 입력하기</string>
+    <string name="qr_type_sender">⌨ 대상 PC에 QR 송신기 타이핑</string>
     <string name="qr_type_sender_start">입력 시작</string>
     <string name="qr_type_sender_explanation">대상 PC에서 빈 메모장을 열고, 영문(A) 상태로 창을 클릭해 두세요. 작은 웹 페이지(약 4,800자)를 입력합니다.\n\n입력이 끝나면 qr-send.html로 저장한 뒤 Chrome이나 Edge로 여세요.</string>
     <string name="qr_type_sender_progress">입력 중… %1$d%% (누르면 중지)</string>

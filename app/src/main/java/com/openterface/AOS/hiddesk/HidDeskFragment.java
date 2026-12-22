@@ -81,6 +81,7 @@ public class HidDeskFragment extends DialogFragment {
     private static final String TAG = "OP-HIDDESK";
     private static final String HOST = "appassets.androidplatform.net";
     private static final String ASSET_DIR = "hiddesk/";
+    private static final String QR_SENDER = "qr/qr-send-installer.html";
     private static final String PAGE = "https://" + HOST + "/" + ASSET_DIR + "index.html";
     private static final String CONTENT_POLICY = "default-src 'none'; script-src 'self'; "
             + "style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; "
@@ -293,7 +294,7 @@ public class HidDeskFragment extends DialogFragment {
     private WebResourceResponse asset(Uri url) {
         String path = url.getPath();
         if ("https".equals(url.getScheme()) && HOST.equals(url.getHost()) && path != null
-                && path.startsWith("/" + ASSET_DIR) && !path.contains("..")) {
+                && (path.startsWith("/" + ASSET_DIR) || path.equals("/" + QR_SENDER)) && !path.contains("..")) {
             String type = path.endsWith(".html") ? "text/html" : path.endsWith(".js") ? "application/javascript"
                     : path.endsWith(".css") ? "text/css" : "text/plain";
             Map<String, String> headers = new HashMap<>();

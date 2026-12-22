@@ -9,6 +9,9 @@ import com.openterface.AOS.target.CH9329MSKBMap;
 
 import org.junit.Test;
 
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Paths;
 import java.text.Normalizer;
 import java.util.List;
 import java.util.Random;
@@ -125,6 +128,17 @@ public class TextKeyReportsTest {
             pc.report(report.modifier, report.usage);
         }
         assertEquals(text, pc.text());
+    }
+
+    @Test
+    public void typesTheQrSenderPageExactly() throws Exception {
+        String page = new String(Files.readAllBytes(Paths.get("src/main/assets/qr/qr-send-installer.html")),
+                StandardCharsets.UTF_8);
+        FakeKoreanPc pc = new FakeKoreanPc();
+        for (KeyReport report : TextKeyReports.compileLiteral(page, CH9329MSKBMap.getKeyCodeMap(), true, true)) {
+            pc.report(report.modifier, report.usage);
+        }
+        assertEquals(page, pc.text());
     }
 
     @Test

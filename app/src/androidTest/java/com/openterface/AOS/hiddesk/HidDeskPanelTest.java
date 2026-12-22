@@ -94,7 +94,7 @@ public class HidDeskPanelTest {
     }
 
     private void waitFor(String condition) throws Exception {
-        long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(60);
+        long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(180);
         while (!"true".equals(js("Boolean(" + condition + ")"))) {
             if (System.nanoTime() > end) {
                 throw new AssertionError("timeout: " + condition + ", state: "
@@ -179,6 +179,22 @@ public class HidDeskPanelTest {
         waitForJob();
         assertTrue(chip.typed.toString().endsWith("END\n"));
         assertTrue(chip.typed.length() + " of " + whole, chip.typed.length() < whole);
+    }
+
+    @Test
+    public void typesTheQrSender() throws Exception {
+        js("document.getElementById('typeQrSender').scrollIntoView({ block:'center' })");
+        hold();
+        js("document.getElementById('typeQrSender').click()");
+        waitForJob();
+        ByteArrayOutputStream page = new ByteArrayOutputStream();
+        try (InputStream in = InstrumentationRegistry.getInstrumentation().getTargetContext().getAssets()
+                .open("qr/qr-send-installer.html")) {
+            byte[] buffer = new byte[1024];
+            for (int count; (count = in.read(buffer)) >= 0; ) page.write(buffer, 0, count);
+        }
+        assertEquals(page.toString("UTF-8"), chip.typed.toString());
+        assertFalse(chip.keyPressed);
     }
 
     @Test

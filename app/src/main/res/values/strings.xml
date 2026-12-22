@@ -757,7 +757,7 @@
     <string name="qr_item_details">%1$s · %2$.1f s</string>
     <string name="qr_size_mismatch">The size differs from the original</string>
     <string name="qr_decoder_missing">QR codes cannot be read on this device</string>
-    <string name="qr_type_sender">Type the sender page on the target</string>
+    <string name="qr_type_sender">⌨ Type the QR sender on the target</string>
     <string name="qr_type_sender_start">Start typing</string>
     <string name="qr_type_sender_explanation">Open an empty Notepad window on the target in English input mode and click into it. The app types a small web page (about 4,800 characters).\n\nThen save it as qr-send.html and open it with Chrome or Edge.</string>
     <string name="qr_type_sender_progress">Typing… %1$d%% (tap to stop)</string>
