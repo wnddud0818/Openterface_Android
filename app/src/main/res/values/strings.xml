@@ -681,9 +681,6 @@
     <string name="permission_required">Permission Required</string>
     <string name="recording_permission_required">Recording permission is required to record videos with audio. Please grant the permission to continue.</string>
     <string name="recording_permission_required_settings">Recording permission is required to record videos with audio. Please enable it in Settings.</string>
-    <string name="non_ascii_characters">Non-ASCII Characters</string>
-    <string name="non_ascii_warning">Text contains non-ASCII characters. These may not be sent correctly.</string>
-    <string name="long_text">Long Text</string>
     <string name="text_too_long_warning_format">Text is very long (%d chars). Sending may take a while.</string>
     <string name="cannot_enable_auto_start">Cannot Enable Auto-Start</string>
     <string name="vnc_webrtc_conflict_message">WebRTC server is already configured to auto-start or is currently running. Only one server (VNC or WebRTC) can run at a time.\n\nPlease stop the WebRTC server and disable its auto-start first.</string>
@@ -725,4 +722,16 @@
     <string name="vnc_server_stopped">VNC Server stopped</string>
     <string name="vnc_server_failed">Failed to start VNC Server</string>
     <string name="vnc_service_not_available">VNC Service not available</string>
+
+    <!-- Text transfer -->
+    <string name="ime_fast_send">Fast</string>
+    <string name="ime_hangul_hint">Korean text: Windows Korean IME (two-set), start in English (A) mode</string>
+    <string name="check_before_sending">Check before sending</string>
+    <string name="send_anyway">Send anyway</string>
+    <string name="hangul_needs_windows">Korean text can only be typed on a Windows target with the Korean IME. The target is set to another system.</string>
+    <string name="unsupported_characters_warning">%1$d characters cannot be typed on a keyboard and will be left out (for example emoji or Chinese characters).</string>
+    <string name="send_busy">Another transfer is using the device</string>
+    <string name="send_target_not_connected">The target computer has not detected the keyboard. Check the USB connection to the target.</string>
+    <string name="send_caps_lock_on">Caps Lock is on at the target computer. Turn it off and send again.</string>
+    <string name="send_failed">Connection to the device failed. Part of the text may have been typed.</string>
 </resources>

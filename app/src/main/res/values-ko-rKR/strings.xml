@@ -631,4 +631,18 @@
     <string name="ime_save">저장</string>
     <string name="ime_saved">저장됨</string>
     <string name="ime_send">보내기</string>
+
+    <!-- Text transfer -->
+    <string name="ime_fast_send">빠르게</string>
+    <string name="ime_hangul_hint">한글: Windows 한국어 입력기(두벌식), 영문(A) 상태에서 시작</string>
+    <string name="check_before_sending">보내기 전에 확인하세요</string>
+    <string name="send_anyway">그대로 보내기</string>
+    <string name="hangul_needs_windows">한글은 한국어 입력기를 쓰는 Windows PC에만 입력할 수 있습니다. 현재 대상이 다른 운영체제로 설정되어 있습니다.</string>
+    <string name="unsupported_characters_warning">키보드로 입력할 수 없는 문자 %1$d개는 빼고 보냅니다. (이모지, 한자 등)</string>
+    <string name="text_too_long_warning_format">텍스트가 깁니다(%d자). 보내는 데 시간이 걸릴 수 있습니다.</string>
+    <string name="progress_format">%1$s/%2$s</string>
+    <string name="send_busy">다른 전송이 장치를 사용 중입니다</string>
+    <string name="send_target_not_connected">대상 PC가 키보드를 인식하지 못했습니다. 대상 PC 쪽 USB 연결을 확인하세요.</string>
+    <string name="send_caps_lock_on">대상 PC의 Caps Lock이 켜져 있습니다. 끈 뒤 다시 보내세요.</string>
+    <string name="send_failed">장치와 통신하지 못했습니다. 일부는 이미 입력되었을 수 있습니다.</string>
 </resources>

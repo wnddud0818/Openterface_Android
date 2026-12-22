@@ -124,6 +124,11 @@ public class TextValidator {
         return textContainsNonAscii(text);
     }
 
+    /** Fast sending types about ten times as many characters in the same time. */
+    public static boolean isTooLong(String text, boolean fast) {
+        return text != null && text.length() >= LONG_TEXT_WARNING_THRESHOLD * (fast ? 10 : 1);
+    }
+
     /**
      * Convenience method: check if text is too long (>= LONG_TEXT_WARNING_THRESHOLD).
      */

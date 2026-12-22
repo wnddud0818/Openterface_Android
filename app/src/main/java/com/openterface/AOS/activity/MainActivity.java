@@ -1138,6 +1138,10 @@ public class MainActivity extends BaseActivity implements SettingsFloatingFragme
     @Override
     protected void onStop() {
         super.onStop();
+        // The system may freeze the process in the background, with a key held down.
+        if (isSendingText && cancelSend != null) {
+            cancelSend.set(true);
+        }
         // Focus can be lost before ACTION_UP arrives. Drop any held key so the
         // target does not keep repeating while the app sits in the background.
         HidManager.sendKeyBoardReleaseQueued();
@@ -3642,6 +3646,7 @@ public class MainActivity extends BaseActivity implements SettingsFloatingFragme
      * Setup IME module button listeners
      * Updated: TextHidSender for HID send, clear/restore toggle, saved text management, IME insets
      */
+    private static final long SEND_PROGRESS_INTERVAL_MS = 60;
     private boolean isSendingText = false;
     private int sendProgress = 0;
     private int sendTotal = 0;
@@ -3660,6 +3665,9 @@ public class MainActivity extends BaseActivity implements SettingsFloatingFragme
     private android.widget.Button imeSaveButton;
     private android.widget.Button imeSavedTextsButton;
     private EditText imeTextInput;
+    private View imeProgressWrap;
+    private androidx.appcompat.widget.SwitchCompat imeFastSendSwitch;
+    private static final String PREF_IME_FAST_SEND = "ime_fast_send";
     private android.view.ViewGroup imeSavedTextOverlay;
 
     // Saved text repository
@@ -3674,10 +3682,20 @@ public class MainActivity extends BaseActivity implements SettingsFloatingFragme
         imeTextInput = view.findViewById(R.id.ime_text_input);
         imeProgressBar = view.findViewById(R.id.ime_send_progress);
         imeProgressLabel = view.findViewById(R.id.ime_send_progress_label);
+        imeProgressWrap = view.findViewById(R.id.ime_send_progress_wrap);
+        imeFastSendSwitch = view.findViewById(R.id.ime_fast_send_switch);
         imeSavedTextOverlay = view.findViewById(R.id.ime_saved_text_overlay);
 
         cancelSend = new java.util.concurrent.atomic.AtomicBoolean(false);
         savedTextRepo = new com.openterface.AOS.utils.SavedTextRepository(this);
+
+        // --- Fast sending ---
+        if (imeFastSendSwitch != null) {
+            android.content.SharedPreferences prefs = getPreferences(MODE_PRIVATE);
+            imeFastSendSwitch.setChecked(prefs.getBoolean(PREF_IME_FAST_SEND, true));
+            imeFastSendSwitch.setOnCheckedChangeListener((button, checked) ->
+                    prefs.edit().putBoolean(PREF_IME_FAST_SEND, checked).apply());
+        }
 
         // --- Send button ---
         if (imeSendButton != null && imeTextInput != null) {
@@ -3835,32 +3853,32 @@ public class MainActivity extends BaseActivity implements SettingsFloatingFragme
             return;
         }
 
-        // Check if text contains non-ASCII characters (warning)
-        boolean hasNonAscii = com.openterface.AOS.utils.TextValidator.hasNonAscii(text);
-        if (hasNonAscii) {
-            new androidx.appcompat.app.AlertDialog.Builder(this)
-                .setTitle(R.string.non_ascii_characters)
-                .setMessage(R.string.non_ascii_warning)
-                .setPositiveButton("Continue", (dialog, which) -> startSend(text))
-                .setNegativeButton("Cancel", null)
-                .show();
+        java.util.List<String> warnings = new java.util.ArrayList<>();
+        if (com.openterface.AOS.utils.TextKeyReports.containsHangul(text)
+                && TargetOsManager.getInstance().getCurrentOs() != TargetOsManager.TargetOS.WINDOWS) {
+            warnings.add(getString(R.string.hangul_needs_windows));
+        }
+        int unsupported = com.openterface.AOS.utils.TextKeyReports.countUnsupported(text);
+        if (unsupported > 0) {
+            warnings.add(getString(R.string.unsupported_characters_warning, unsupported));
+        }
+        if (com.openterface.AOS.utils.TextValidator.isTooLong(text, isFastSendEnabled())) {
+            warnings.add(getString(R.string.text_too_long_warning_format, text.length()));
+        }
+        if (warnings.isEmpty()) {
+            startSend(text);
             return;
         }
+        new androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle(R.string.check_before_sending)
+            .setMessage(TextUtils.join("\n\n", warnings))
+            .setPositiveButton(R.string.send_anyway, (dialog, which) -> startSend(text))
+            .setNegativeButton(R.string.permission_cancel, null)
+            .show();
+    }
 
-        // Check if text is too long (warning)
-        boolean isTooLong = com.openterface.AOS.utils.TextValidator.isTooLong(text);
-        if (isTooLong) {
-            new androidx.appcompat.app.AlertDialog.Builder(this)
-                .setTitle(R.string.long_text)
-                .setMessage(R.string.text_too_long_warning_format)
-                .setPositiveButton("Continue", (dialog, which) -> startSend(text))
-                .setNegativeButton("Cancel", null)
-                .show();
-            return;
-        }
-
-        // All validations passed, send directly
-        startSend(text);
+    private boolean isFastSendEnabled() {
+        return getPreferences(MODE_PRIVATE).getBoolean(PREF_IME_FAST_SEND, true);
     }
 
     private void startSend(String text) {
@@ -3868,8 +3886,10 @@ public class MainActivity extends BaseActivity implements SettingsFloatingFragme
         isSendingText = true;
         cancelSend.set(false);
         sendProgress = 0;
-        sendTotal = com.openterface.AOS.utils.TextHidSender.countSendUnits(text);
-        if (sendTotal <= 0) sendTotal = text.length();
+        sendTotal = text.length(); // corrected by the first progress callback
+
+        // Pointer input is ignored while text is being sent, so a button must not stay locked.
+        HidManager.unlockAll();
 
         // Disable editor
         if (imeTextInput != null) {
@@ -3885,16 +3905,23 @@ public class MainActivity extends BaseActivity implements SettingsFloatingFragme
         }
 
         final String sendText = text;
+        final boolean fast = isFastSendEnabled();
         new Thread(() -> {
             com.openterface.AOS.utils.TextHidSender.Result result;
+            final long[] lastUpdate = {0};
             try {
                 result = com.openterface.AOS.utils.TextHidSender.send(
                     sendText,
+                    fast,
                     cancelSend,
                     (completed, total) -> {
-                        // Progress callback - update UI on main thread
+                        // Fast sending reports far more often than the screen can show
+                        long now = android.os.SystemClock.elapsedRealtime();
+                        if (completed < total && now - lastUpdate[0] < SEND_PROGRESS_INTERVAL_MS) return;
+                        lastUpdate[0] = now;
                         runOnUiThread(() -> {
                             sendProgress = completed;
+                            sendTotal = total;
                             updateSendProgress();
                         });
                     }
@@ -3913,9 +3940,9 @@ public class MainActivity extends BaseActivity implements SettingsFloatingFragme
                 }
                 hideSendProgress();
 
-                if (finalResult == com.openterface.AOS.utils.TextHidSender.Result.CANCELLED) {
-                    Toast.makeText(MainActivity.this, getString(R.string.send_cancelled), Toast.LENGTH_SHORT).show();
-                } else if (finalResult == com.openterface.AOS.utils.TextHidSender.Result.COMPLETED) {
+                if (finalResult != com.openterface.AOS.utils.TextHidSender.Result.COMPLETED) {
+                    Toast.makeText(MainActivity.this, sendFailureMessage(finalResult), Toast.LENGTH_LONG).show();
+                } else {
                     Toast.makeText(MainActivity.this, getString(R.string.text_sent), Toast.LENGTH_SHORT).show();
                     // Set undo snapshot to the sent text so user can restore it later
                     undoSnapshot = sendText;
@@ -3932,7 +3959,20 @@ public class MainActivity extends BaseActivity implements SettingsFloatingFragme
         }, "ime-send").start();
     }
 
+    private int sendFailureMessage(com.openterface.AOS.utils.TextHidSender.Result result) {
+        switch (result) {
+            case CANCELLED: return R.string.send_cancelled;
+            case BUSY: return R.string.send_busy;
+            case TARGET_NOT_CONNECTED: return R.string.send_target_not_connected;
+            case CAPS_LOCK_ON: return R.string.send_caps_lock_on;
+            default: return R.string.send_failed;
+        }
+    }
+
     private void showSendProgress() {
+        if (imeProgressWrap != null) {
+            imeProgressWrap.setVisibility(View.VISIBLE);
+        }
         if (imeProgressBar != null) {
             imeProgressBar.setVisibility(View.VISIBLE);
             imeProgressBar.setMax(sendTotal);
@@ -3946,15 +3986,19 @@ public class MainActivity extends BaseActivity implements SettingsFloatingFragme
 
     private void updateSendProgress() {
         if (imeProgressBar != null) {
+            imeProgressBar.setMax(sendTotal);
             imeProgressBar.setProgress(sendProgress);
         }
         if (imeProgressLabel != null) {
-            int remaining = sendTotal - sendProgress;
-            imeProgressLabel.setText(remaining + " left");
+            imeProgressLabel.setText(getString(R.string.progress_format,
+                    String.valueOf(sendProgress), String.valueOf(sendTotal)));
         }
     }
 
     private void hideSendProgress() {
+        if (imeProgressWrap != null) {
+            imeProgressWrap.setVisibility(View.GONE);
+        }
         if (imeProgressBar != null) {
             imeProgressBar.setVisibility(View.GONE);
         }
